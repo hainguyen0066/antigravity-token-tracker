@@ -1,0 +1,11 @@
+{
+  "token-summary": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./scripts/token_hook.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

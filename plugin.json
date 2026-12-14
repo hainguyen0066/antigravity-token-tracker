@@ -1,0 +1,12 @@
+{
+  "name": "token-tracker",
+  "displayName": "Token Tracker",
+  "description": "Displays token usage (input, cache read, output) per chat turn and across recent conversations with an interactive dashboard and zero-overhead inline summary.",
+  "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Show token usage for this conversation",
+    "Show token usage across recent conversations",
+    "Open the Token Tracker dashboard"
+  ]
+}

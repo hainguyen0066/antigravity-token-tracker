@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "token-tracker": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/server/dist/server.cjs"]
+    }
+  }
+}

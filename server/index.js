@@ -1,0 +1,201 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const APP_URI = 'ui://token-tracker/app.html';
+const APP_HTML_PATH = fs.existsSync(path.join(__dirname, 'app.html'))
+  ? path.join(__dirname, 'app.html')
+  : path.join(__dirname, 'dist', 'app.html');
+const BRAIN_DIR = process.env.ANTIGRAVITY_BRAIN_DIR || path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+
+function parseTranscript(filePath) {
+  const turns = [];
+  let current = null;
+  let lastTs = '';
+
+  const content = fs.readFileSync(filePath, 'utf8');
+  for (const rawLine of content.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+
+    if (entry.created_at) lastTs = entry.created_at;
+
+    if (entry.type === 'USER_INPUT' && entry.source === 'USER_EXPLICIT') {
+      const prompt = String(entry.content || '')
+        .replace(/^<USER_REQUEST>\n?/, '')
+        .split('\n</USER_REQUEST>')[0]
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 80);
+      current = { prompt, input: 0, cache: 0, output: 0, calls: 0, model: '' };
+      turns.push(current);
+    } else if (entry.type === 'PLANNER_RESPONSE') {
+      if (!current) {
+        current = { prompt: '(init)', input: 0, cache: 0, output: 0, calls: 0, model: '' };
+        turns.push(current);
+      }
+      current.input += Number(entry.input_tokens || 0);
+      current.cache += Number(entry.cache_read_tokens || 0);
+      current.output += Number(entry.output_tokens || 0);
+      current.calls += 1;
+      if (entry.model) current.model = entry.model;
+    }
+  }
+
+  const validTurns = turns.filter((t) => t.calls > 0);
+  const id = path.basename(path.dirname(path.dirname(path.dirname(filePath))));
+  const input = validTurns.reduce((s, t) => s + t.input, 0);
+  const cache = validTurns.reduce((s, t) => s + t.cache, 0);
+  const output = validTurns.reduce((s, t) => s + t.output, 0);
+  const calls = validTurns.reduce((s, t) => s + t.calls, 0);
+
+  return {
+    id,
+    lastTs,
+    input,
+    cache,
+    output,
+    calls,
+    turns: validTurns,
+  };
+}
+
+function getStats(conversationId) {
+  if (!fs.existsSync(BRAIN_DIR)) {
+    return { conversations: [], detail: null };
+  }
+
+  const dirs = fs.readdirSync(BRAIN_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => ({
+      id: d.name,
+      transcriptPath: path.join(BRAIN_DIR, d.name, '.system_generated', 'logs', 'transcript.jsonl'),
+    }))
+    .filter((item) => fs.existsSync(item.transcriptPath))
+    .map((item) => ({
+      ...item,
+      mtime: fs.statSync(item.transcriptPath).mtimeMs,
+    }))
+    .sort((a, b) => b.mtime - a.mtime);
+
+  const conversations = [];
+  let detail = null;
+
+  for (const item of dirs.slice(0, 20)) {
+    const parsed = parseTranscript(item.transcriptPath);
+    if (parsed.turns.length === 0) continue;
+    conversations.push({
+      id: parsed.id,
+      turnsCount: parsed.turns.length,
+      calls: parsed.calls,
+      total: parsed.input + parsed.cache + parsed.output,
+      lastTs: parsed.lastTs,
+    });
+    if ((conversationId && parsed.id === conversationId) || (!conversationId && !detail)) {
+      detail = parsed;
+    }
+  }
+
+  if (!detail && conversationId) {
+    const target = dirs.find((d) => d.id === conversationId);
+    if (target) detail = parseTranscript(target.transcriptPath);
+  }
+
+  return { conversations, detail };
+}
+
+const server = new McpServer({
+  name: 'token-tracker',
+  version: '1.0.0',
+});
+
+server.registerResource(
+  'token-tracker-ui',
+  APP_URI,
+  {
+    mimeType: 'text/html;profile=mcp-app',
+    _meta: { ui: { prefersBorder: false } },
+  },
+  async () => {
+    const html = fs.readFileSync(APP_HTML_PATH, 'utf8');
+    return {
+      contents: [
+        {
+          uri: APP_URI,
+          mimeType: 'text/html;profile=mcp-app',
+          text: html,
+        },
+      ],
+    };
+  }
+);
+
+server.registerTool(
+  'open_token_tracker',
+  {
+    title: 'Token Tracker',
+    description: 'Open the Token Tracker UI panel showing token usage per turn and across recent conversations.',
+    inputSchema: {
+      conversationId: z.string().optional().describe('Optional conversation ID to inspect'),
+    },
+    _meta: {
+      ui: { resourceUri: APP_URI },
+      'com.google.antigravity/ui': {
+        entrypoints: [
+          { type: 'aux_pane', title: 'Token Tracker' },
+          { type: 'global', title: 'Token Tracker' },
+        ],
+      },
+    },
+  },
+  async ({ conversationId }) => {
+    const stats = getStats(conversationId);
+    const d = stats.detail;
+    const summary = d
+      ? `Conversation ${d.id.slice(0, 8)}: ${d.turns.length} turns, ${(d.input + d.cache + d.output).toLocaleString('en-US')} total tokens.`
+      : 'No conversation token data found yet.';
+    return {
+      content: [{ type: 'text', text: summary }],
+      structuredContent: stats,
+    };
+  }
+);
+
+server.registerTool(
+  'app_get_token_stats',
+  {
+    title: 'Get Token Stats',
+    description: 'App-only tool to refresh or switch conversations in Token Tracker UI.',
+    inputSchema: {
+      conversationId: z.string().optional(),
+    },
+    _meta: {
+      ui: { visibility: ['app'] },
+    },
+  },
+  async ({ conversationId }) => {
+    const stats = getStats(conversationId);
+    return {
+      content: [{ type: 'text', text: 'ok' }],
+      structuredContent: stats,
+    };
+  }
+);
+
+const transport = new StdioServerTransport();
+server.connect(transport).catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+
