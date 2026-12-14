@@ -47,6 +47,18 @@ function render() {
 
   const d = state.detail;
   const total = d.input + d.cache + d.output;
+  const ctxUsed = Number(d.contextUsed || 0);
+  const ctxLimit = Number(d.contextLimit || 1000000);
+  const ctxPct = ctxLimit > 0 ? Math.min(100, (ctxUsed / ctxLimit) * 100) : 0;
+  const ctxClass = ctxPct >= 85 ? 'ctx-crit' : ctxPct >= 65 ? 'ctx-warn' : 'ctx-ok';
+  const ctxHint =
+    ctxPct >= 85
+      ? '<div class="ctx-hint">Context sắp đầy — nên dùng /compact hoặc mở hội thoại mới.</div>'
+      : '';
+  const modelBadge = d.model
+    ? `<span class="ctx-model">${escapeHtml(d.model)}</span>`
+    : '';
+  const limitPrefix = d.contextLimitKnown === false ? '~' : '';
   const maxTurnTotal = Math.max(
     1,
     ...(d.turns || []).map((t) => t.input + t.cache + t.output)
@@ -111,6 +123,16 @@ function render() {
           <div class="val">${fmt(d.output)}</div>
           <div class="sub">Model trả lời</div>
         </div>
+      </div>
+      <div class="ctx-box">
+        <div class="ctx-top">
+          <div><span class="strong">Context hiện tại</span>${modelBadge}</div>
+          <div class="num"><span class="strong">${fmt(ctxUsed)}</span> / ${limitPrefix}${fmt(ctxLimit)} tok (${ctxPct.toFixed(1)}%)</div>
+        </div>
+        <div class="ctx-bar-wrap">
+          <div class="ctx-bar ${ctxClass}" style="width:${Math.max(1, ctxPct).toFixed(1)}%"></div>
+        </div>
+        ${ctxHint}
       </div>
     </div>
     <div class="table-wrap">

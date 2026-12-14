@@ -69,6 +69,42 @@ const html = `<!doctype html>
   .card .label { font-size: 11px; color: var(--color-text-secondary, #656d76); }
   .card .val { font-size: 16px; font-weight: 600; margin: 2px 0; font-variant-numeric: tabular-nums; }
   .card .sub { font-size: 11px; color: var(--color-text-tertiary, #8c959f); }
+  .ctx-box {
+    margin-top: 8px;
+    background: var(--color-background-secondary, #f6f8fa);
+    border: 1px solid var(--color-border-secondary, #e5e7eb);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .ctx-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .ctx-model {
+    font-size: 11px;
+    color: var(--color-text-secondary, #656d76);
+    background: var(--color-background-tertiary, #eaeef2);
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 6px;
+  }
+  .ctx-bar-wrap {
+    height: 7px;
+    width: 100%;
+    background: var(--color-background-tertiary, #eaeef2);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .ctx-bar { height: 100%; border-radius: 4px; transition: width 0.2s ease; }
+  .ctx-ok { background: var(--color-text-info, #0969da); }
+  .ctx-warn { background: #d97706; }
+  .ctx-crit { background: var(--color-text-danger, #cf222e); }
+  .ctx-hint { margin-top: 5px; font-size: 11px; color: var(--color-text-danger, #cf222e); }
   .table-wrap {
     overflow-x: auto;
     border: 1px solid var(--color-border-secondary, #e5e7eb);

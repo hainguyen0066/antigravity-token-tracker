@@ -1,5 +1,6 @@
 {
   "token-summary": {
+    "enabled": false,
     "PreInvocation": [
       {
         "type": "command",

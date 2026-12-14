@@ -7,10 +7,31 @@ function fmt(n) {
   return Number(n || 0).toLocaleString('en-US');
 }
 
+const MODEL_LIMIT_RULES = [
+  [/gemini-1\.5-pro/i, 2_000_000],
+  [/gemini-/i, 1_000_000],
+  [/claude-.*1m/i, 1_000_000],
+  [/claude-/i, 200_000],
+  [/gpt-5/i, 400_000],
+  [/\bo[134]-/i, 200_000],
+  [/gpt-4\.1/i, 1_000_000],
+  [/gpt-4/i, 128_000],
+];
+
+function getModelLimit(model) {
+  if (!model) return { limit: 1_000_000, known: false };
+  for (const [pattern, limit] of MODEL_LIMIT_RULES) {
+    if (pattern.test(model)) return { limit, known: true };
+  }
+  return { limit: 1_000_000, known: false };
+}
+
 function summarizeTranscript(filePath) {
   const turns = [];
   let current = null;
   let lastTs = '';
+  let lastModel = '';
+  let lastCallContext = 0;
   const content = fs.readFileSync(filePath, 'utf8');
 
   for (const rawLine of content.split('\n')) {
@@ -38,18 +59,28 @@ function summarizeTranscript(filePath) {
         current = { prompt: '(init)', input: 0, cache: 0, output: 0, calls: 0 };
         turns.push(current);
       }
-      current.input += Number(entry.input_tokens || 0);
-      current.cache += Number(entry.cache_read_tokens || 0);
-      current.output += Number(entry.output_tokens || 0);
+      const inTok = Number(entry.input_tokens || 0);
+      const cacheTok = Number(entry.cache_read_tokens || 0);
+      const outTok = Number(entry.output_tokens || 0);
+      current.input += inTok;
+      current.cache += cacheTok;
+      current.output += outTok;
       current.calls += 1;
+      lastCallContext = inTok + cacheTok + outTok;
+      if (entry.model) lastModel = entry.model;
     }
   }
 
   const valid = turns.filter((t) => t.calls > 0);
   const id = path.basename(path.dirname(path.dirname(path.dirname(filePath))));
+  const { limit: contextLimit, known: contextLimitKnown } = getModelLimit(lastModel);
   return {
     id,
     lastTs,
+    model: lastModel,
+    contextUsed: lastCallContext,
+    contextLimit,
+    contextLimitKnown,
     turns: valid,
     input: valid.reduce((s, t) => s + t.input, 0),
     cache: valid.reduce((s, t) => s + t.cache, 0),
@@ -70,7 +101,10 @@ if (tIdx !== -1 && args[tIdx + 1]) {
   }
   const s = summarizeTranscript(filePath);
   const total = s.input + s.cache + s.output;
-  console.log(`Conversation: ${s.id}`);
+  const ctxPct = s.contextLimit > 0 ? ((s.contextUsed / s.contextLimit) * 100).toFixed(1) : '0.0';
+  const limitPrefix = s.contextLimitKnown ? '' : '~';
+  console.log(`Conversation: ${s.id}${s.model ? ` (${s.model})` : ''}`);
+  console.log(`Context: ${fmt(s.contextUsed)} / ${limitPrefix}${fmt(s.contextLimit)} tok (${ctxPct}%)`);
   console.log(`Total: Input ${fmt(s.input)} | Cache ${fmt(s.cache)} | Output ${fmt(s.output)} | All ${fmt(total)} (${s.calls} calls)\n`);
   console.log('| Turn | Calls | Input | Cache | Output | Total | Prompt |');
   console.log('| ---: | ---: | ---: | ---: | ---: | ---: | :--- |');
