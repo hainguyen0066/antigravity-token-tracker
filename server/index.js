@@ -59,11 +59,11 @@ function parseTranscript(filePath) {
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 80);
-      current = { prompt, input: 0, cache: 0, output: 0, calls: 0, model: '' };
+      current = { prompt, input: 0, cache: 0, output: 0, calls: 0, model: '', ts: entry.created_at || '' };
       turns.push(current);
     } else if (entry.type === 'PLANNER_RESPONSE') {
       if (!current) {
-        current = { prompt: '(init)', input: 0, cache: 0, output: 0, calls: 0, model: '' };
+        current = { prompt: '(init)', input: 0, cache: 0, output: 0, calls: 0, model: '', ts: entry.created_at || '' };
         turns.push(current);
       }
       const inTok = Number(entry.input_tokens || 0);
@@ -73,6 +73,7 @@ function parseTranscript(filePath) {
       current.cache += cacheTok;
       current.output += outTok;
       current.calls += 1;
+      if (entry.created_at) current.ts = entry.created_at;
       lastCallContext = inTok + cacheTok + outTok;
       if (entry.model) {
         current.model = entry.model;
@@ -92,6 +93,7 @@ function parseTranscript(filePath) {
   return {
     id,
     lastTs,
+    title: validTurns[0]?.prompt || '',
     model: lastModel,
     contextUsed: lastCallContext,
     contextLimit,
@@ -104,9 +106,67 @@ function parseTranscript(filePath) {
   };
 }
 
+function emptyBucket() {
+  return { total: 0, input: 0, cache: 0, output: 0, calls: 0 };
+}
+
+function addToBucket(bucket, inTok, cacheTok, outTok) {
+  bucket.input += inTok;
+  bucket.cache += cacheTok;
+  bucket.output += outTok;
+  bucket.total += inTok + cacheTok + outTok;
+  bucket.calls += 1;
+}
+
+function computeRollups(dirs) {
+  const now = Date.now();
+  const cutoff5h = now - 5 * 3600 * 1000;
+  const cutoff7d = now - 7 * 24 * 3600 * 1000;
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const cutoffToday = startOfToday.getTime();
+
+  const last5h = emptyBucket();
+  const today = emptyBucket();
+  const last7d = emptyBucket();
+
+  for (const item of dirs) {
+    if (item.mtime < Math.min(cutoff7d, cutoffToday)) break;
+    let content = '';
+    try {
+      content = fs.readFileSync(item.transcriptPath, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const rawLine of content.split('\n')) {
+      const line = rawLine.trim();
+      if (!line || !line.includes('"PLANNER_RESPONSE"')) continue;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (entry.type !== 'PLANNER_RESPONSE') continue;
+      const ts = entry.created_at ? Date.parse(entry.created_at) : item.mtime;
+      if (Number.isNaN(ts)) continue;
+
+      const inTok = Number(entry.input_tokens || 0);
+      const cacheTok = Number(entry.cache_read_tokens || 0);
+      const outTok = Number(entry.output_tokens || 0);
+
+      if (ts >= cutoff5h) addToBucket(last5h, inTok, cacheTok, outTok);
+      if (ts >= cutoffToday) addToBucket(today, inTok, cacheTok, outTok);
+      if (ts >= cutoff7d) addToBucket(last7d, inTok, cacheTok, outTok);
+    }
+  }
+
+  return { last5h, today, last7d };
+}
+
 function getStats(conversationId) {
   if (!fs.existsSync(BRAIN_DIR)) {
-    return { conversations: [], detail: null };
+    return { conversations: [], detail: null, rollups: { last5h: emptyBucket(), today: emptyBucket(), last7d: emptyBucket() } };
   }
 
   const dirs = fs.readdirSync(BRAIN_DIR, { withFileTypes: true })
@@ -122,6 +182,7 @@ function getStats(conversationId) {
     }))
     .sort((a, b) => b.mtime - a.mtime);
 
+  const rollups = computeRollups(dirs);
   const conversations = [];
   let detail = null;
 
@@ -130,6 +191,7 @@ function getStats(conversationId) {
     if (parsed.turns.length === 0) continue;
     conversations.push({
       id: parsed.id,
+      title: parsed.title,
       turnsCount: parsed.turns.length,
       calls: parsed.calls,
       total: parsed.input + parsed.cache + parsed.output,
@@ -145,7 +207,7 @@ function getStats(conversationId) {
     if (target) detail = parseTranscript(target.transcriptPath);
   }
 
-  return { conversations, detail };
+  return { conversations, detail, rollups };
 }
 
 const server = new McpServer({

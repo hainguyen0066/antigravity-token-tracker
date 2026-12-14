@@ -4,7 +4,7 @@ Track Antigravity token usage (`input_tokens`, `cache_read_tokens`, `output_toke
 
 ## Features
 
-- **Interactive Dashboard (`MCP App`)**: Available in the **Side Pane (`+` → Token Tracker)** and **Left Sidebar (Token Tracker)**. Switch between your 20 most recent conversations, inspect per-turn breakdowns, track **current context window usage vs. model limit** (`%` progress bar), and refresh live.
+- **Interactive Dashboard (`MCP App`)**: Available in the **Side Pane (`+` → Token Tracker)** and **Left Sidebar (Token Tracker)**. Switch between your 20 most recent conversations (with first-prompt titles), inspect per-turn breakdowns, view **5h / Today / 7d rollups**, **Cache Hit %**, **current context window usage vs. model limit**, and **Copy Markdown / Export CSV**.
 - **On-Demand Skill (`skills/token-tracker/SKILL.md`)**: Ask *"Show token usage for this conversation"* or *"Show token usage across recent conversations"*.
 - **Optional Inline Turn Hook (`hooks.json`)**: Disabled by default (`"enabled": false`). Set `"enabled": true` in `hooks.json` if you want an automatic inline summary at the start of each turn.
 

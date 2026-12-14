@@ -43,7 +43,8 @@ const html = `<!doctype html>
     flex-wrap: wrap;
   }
   h2 { margin: 0; font-size: 15px; font-weight: 600; }
-  .controls { display: flex; gap: 8px; align-items: center; }
+  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  select { max-width: 280px; text-overflow: ellipsis; }
   select, button {
     background: var(--color-background-secondary, #f6f8fa);
     color: var(--color-text-primary, #1f2328);
@@ -105,6 +106,33 @@ const html = `<!doctype html>
   .ctx-warn { background: #d97706; }
   .ctx-crit { background: var(--color-text-danger, #cf222e); }
   .ctx-hint { margin-top: 5px; font-size: 11px; color: var(--color-text-danger, #cf222e); }
+  .rollup-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .rollup-item {
+    background: var(--color-background-secondary, #f6f8fa);
+    border: 1px solid var(--color-border-secondary, #e5e7eb);
+    border-radius: 8px;
+    padding: 7px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .rollup-item .r-label { font-size: 11px; color: var(--color-text-secondary, #656d76); }
+  .rollup-item .r-val { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .turn-model {
+    display: inline-block;
+    font-size: 10px;
+    color: var(--color-text-secondary, #656d76);
+    background: var(--color-background-tertiary, #eaeef2);
+    padding: 0 5px;
+    border-radius: 4px;
+    margin-top: 2px;
+  }
   .table-wrap {
     overflow-x: auto;
     border: 1px solid var(--color-border-secondary, #e5e7eb);
